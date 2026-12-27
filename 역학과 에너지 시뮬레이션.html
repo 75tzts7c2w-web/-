@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>산업 폐열 회수 시뮬레이션</title>
+<style>
+:root { color-scheme: light; --ink:#183247; --muted:#5b7180; --line:#d8e3e8; --teal:#087f78; --pale:#edf6f5; }
+* { box-sizing:border-box; }
+body { margin:0; padding:24px 14px 40px; font-family:-apple-system,BlinkMacSystemFont,"Noto Sans KR",Arial,sans-serif; color:var(--ink); background:#f5f8fa; }
+main { max-width:900px; margin:auto; }
+header { background:#fff; border:1px solid var(--line); border-radius:18px; padding:22px; margin-bottom:16px; }
+h1 { margin:0 0 8px; font-size:clamp(22px,4vw,30px); }
+p { line-height:1.65; margin:7px 0; }
+.sub { color:var(--muted); font-size:14px; }
+.layout { display:grid; grid-template-columns: minmax(260px, .95fr) minmax(300px,1.3fr); gap:16px; }
+.card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:18px; margin-bottom:16px; }
+h2 { font-size:18px; margin:0 0 14px; }
+.control { padding:11px 0; border-bottom:1px solid #edf1f3; }
+.control:last-child { border:0; }
+label { display:flex; justify-content:space-between; gap:12px; font-size:14px; font-weight:650; }
+output { color:var(--teal); font-variant-numeric:tabular-nums; }
+input[type=range] { width:100%; accent-color:var(--teal); margin:12px 0 3px; }
+small { color:var(--muted); }
+.metrics { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+.metric { background:var(--pale); border-radius:12px; padding:13px; }
+.metric span { display:block; color:var(--muted); font-size:12px; }
+.metric strong { display:block; font-size:22px; margin-top:5px; font-variant-numeric:tabular-nums; }
+.diagram { width:100%; height:auto; display:block; background:#fbfdfe; border:1px solid var(--line); border-radius:12px; }
+canvas { width:100%; height:230px; display:block; }
+.note { background:#fff9e9; border:1px solid #f0dfad; border-radius:12px; padding:13px; font-size:13px; line-height:1.6; }
+.formula { background:#f4f7f9; padding:12px; border-radius:10px; font-family:Georgia,serif; line-height:1.8; overflow-wrap:anywhere; }
+button { border:0; border-radius:10px; background:var(--teal); color:#fff; font-weight:700; padding:11px 15px; cursor:pointer; }
+footer { color:var(--muted); font-size:12px; text-align:center; margin-top:12px; }
+@media(max-width:700px){ .layout{grid-template-columns:1fr;} body{padding:14px 10px 28px;} header,.card{padding:16px;} }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>산업 폐열 회수 시뮬레이션</h1>
+  <p>고온 배기가스가 열교환기를 지나면서 물에 열을 전달하는 상황을 단순화해 나타낸 모델입니다. 슬라이더를 움직여 폐열의 온도와 유량, 열교환 효율이 회수 열량에 미치는 영향을 살펴보세요.</p>
+  <p class="sub">탐구 주제: 산업 폐열의 온도와 회수 조건에 따른 에너지 회수량 변화</p>
+</header>
+<div class="layout">
+<section class="card">
+  <h2>① 조건 설정</h2>
+  <div class="control">
+    <label for="th">배기가스 입구 온도 <output id="thv">200 ℃</output></label>
+    <input id="th" type="range" min="80" max="300" step="5" value="200">
+    <small>산업 공정에서 배출되는 고온 배기가스의 온도</small>
+  </div>
+  <div class="control">
+    <label for="tc">물의 입구 온도 <output id="tcv">20 ℃</output></label>
+    <input id="tc" type="range" min="5" max="60" step="1" value="20">
+    <small>열을 전달받는 물의 초기 온도</small>
+  </div>
+  <div class="control">
+    <label for="mg">배기가스 질량 <output id="mgv">5.0 kg</output></label>
+    <input id="mg" type="range" min="1" max="15" step="0.5" value="5">
+    <small>동일한 시간 동안 열교환기를 통과하는 양</small>
+  </div>
+  <div class="control">
+    <label for="mw">물의 질량 <output id="mwv">2.0 kg</output></label>
+    <input id="mw" type="range" min="0.5" max="10" step="0.5" value="2">
+    <small>동일한 시간 동안 열교환기를 통과하는 양</small>
+  </div>
+  <div class="control">
+    <label for="eff">열교환 효율(유효도) <output id="effv">65 %</output></label>
+    <input id="eff" type="range" min="10" max="100" step="5" value="65">
+    <small>이 모델에서 실제 전달 열량 / 이론적 최대 전달 열량</small>
+  </div>
+  <button id="reset" type="button">초기 조건으로 되돌리기</button>
+</section>
+<section>
+  <div class="card">
+    <h2>② 계산 결과</h2>
+    <div class="metrics">
+      <div class="metric"><span>회수된 열량</span><strong id="q">—</strong></div>
+      <div class="metric"><span>이론적 최대 열량</span><strong id="qmax">—</strong></div>
+      <div class="metric"><span>배기가스 출구 온도</span><strong id="tgo">—</strong></div>
+      <div class="metric"><span>물의 출구 온도</span><strong id="two">—</strong></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>③ 열에너지 이동</h2>
+    <svg class="diagram" viewBox="0 0 620 205" role="img" aria-label="배기가스에서 물로 열이 전달되는 열교환기 개념도">
+      <rect x="18" y="35" width="150" height="48" rx="10" fill="#f8d9ce" stroke="#d88c72"/>
+      <text x="93" y="55" text-anchor="middle" font-size="15" fill="#6c3325">고온 배기가스</text>
+      <text id="svgTh" x="93" y="73" text-anchor="middle" font-size="13" fill="#6c3325">200 ℃</text>
+      <path d="M168 59 H235" stroke="#d65d3b" stroke-width="7" stroke-linecap="round"/>
+      <path d="M222 48 L238 59 L222 70" fill="none" stroke="#d65d3b" stroke-width="5"/>
+      <rect x="240" y="20" width="140" height="130" rx="13" fill="#edf2f5" stroke="#78909c" stroke-width="2"/>
+      <path d="M255 48 C285 48 285 122 315 122 S345 48 365 48" fill="none" stroke="#d65d3b" stroke-width="7"/>
+      <path d="M255 92 C285 92 285 65 315 65 S345 92 365 92" fill="none" stroke="#328bc0" stroke-width="7"/>
+      <text x="310" y="170" text-anchor="middle" font-size="14" fill="#334b5c">열교환기</text>
+      <path d="M380 59 H447" stroke="#d65d3b" stroke-width="7" stroke-linecap="round"/>
+      <path d="M434 48 L450 59 L434 70" fill="none" stroke="#d65d3b" stroke-width="5"/>
+      <rect x="450" y="35" width="150" height="48" rx="10" fill="#f5e8d4" stroke="#c99a54"/>
+      <text x="525" y="55" text-anchor="middle" font-size="15" fill="#6b4b1c">냉각된 배기가스</text>
+      <text id="svgTgo" x="525" y="73" text-anchor="middle" font-size="13" fill="#6b4b1c">—</text>
+      <path d="M310 150 V180" stroke="#328bc0" stroke-width="6" stroke-linecap="round"/>
+      <text x="310" y="198" text-anchor="middle" font-size="12" fill="#28688f">물에 열 전달</text>
+    </svg>
+    <p class="sub">빨간색: 배기가스의 열에너지 이동 / 파란색: 물의 흐름을 나타낸 개념도</p>
+  </div>
+  <div class="card">
+    <h2>④ 배기가스 온도에 따른 회수 열량</h2>
+    <p class="sub">다른 조건은 현재 설정값으로 고정하고, 배기가스 입구 온도만 바꿨을 때의 계산 결과입니다.</p>
+    <canvas id="chart" width="700" height="260"></canvas>
+    <p class="sub" id="trend">—</p>
+  </div>
+</section>
+</div>
+<div class="card">
+  <h2>⑤ 물리적 원리와 계산 방법</h2>
+  <div class="formula">
+    열용량: C = mc<br>
+    이론적 최대 전달 열량: Q<sub>max</sub> = C<sub>min</sub> × (T<sub>g,in</sub> − T<sub>w,in</sub>)<br>
+    회수 열량: Q = ε × Q<sub>max</sub><br>
+    각 유체의 온도 변화: ΔT = Q / (mc)
+  </div>
+  <p>여기서 ε는 열교환 효율(유효도), C<sub>min</sub>은 배기가스와 물 중 열용량(mc)이 더 작은 쪽의 값입니다. 배기가스 비열은 1.00 kJ/(kg·℃), 물의 비열은 4.18 kJ/(kg·℃)로 가정했습니다.</p>
+</div>
+<div class="note">
+  <strong>모델의 한계</strong><br>
+  이 시뮬레이션은 열교환 원리를 이해하기 위한 단순화 모델입니다. 비열은 일정하고, 외부로 빠져나가는 열은 없으며, 물의 상태 변화(끓음·증발)도 없다고 가정합니다. 실제 산업 설비에서는 배기가스 조성, 압력, 유량, 열교환기 구조, 오염·마찰 및 주변으로의 열손실 등이 결과에 영향을 줍니다. 따라서 계산값은 실제 설비의 성능을 그대로 예측하는 값이 아니라 조건 변화의 경향을 살펴보는 데 사용해야 합니다.
+</div>
+<footer>역학과 에너지 개인 탐구용 학습 시뮬레이션 · 단위: kJ, kg, ℃</footer>
+</main>
+<script>
+const ids=['th','tc','mg','mw','eff'];
+const $=id=>document.getElementById(id);
+const fmt=(n,d=1)=>Number(n).toFixed(d);
+function calc(th,tc,mg,mw,eff){
+  const Cg=mg*1.00, Cw=mw*4.18, Cmin=Math.min(Cg,Cw);
+  const qmax=Cmin*Math.max(0,th-tc), q=qmax*eff/100;
+  return {qmax,q,tgo:th-q/Cg,two:tc+q/Cw,Cg,Cw};
+}
+function update(){
+ const th=+$('th').value,tc=+$('tc').value,mg=+$('mg').value,mw=+$('mw').value,eff=+$('eff').value;
+ $('thv').textContent=th+' ℃';$('tcv').textContent=tc+' ℃';$('mgv').textContent=fmt(mg)+' kg';$('mwv').textContent=fmt(mw)+' kg';$('effv').textContent=eff+' %';
+ const r=calc(th,tc,mg,mw,eff);
+ $('q').textContent=fmt(r.q)+' kJ';$('qmax').textContent=fmt(r.qmax)+' kJ';
+ $('tgo').textContent=fmt(r.tgo)+' ℃';$('two').textContent=fmt(r.two)+' ℃';
+ $('svgTh').textContent=th+' ℃';$('svgTgo').textContent=fmt(r.tgo)+' ℃';
+ $('trend').textContent=`현재 조건에서 배기가스 입구 온도가 ${th} ℃일 때 회수 열량은 ${fmt(r.q)} kJ입니다. 온도만 높이면 두 유체 사이의 온도 차가 커져 회수 가능한 열량이 증가하는 경향을 보입니다.`;
+ drawChart(tc,mg,mw,eff,th);
+}
+function drawChart(tc,mg,mw,eff,current){
+ const c=$('chart'),ctx=c.getContext('2d'),W=c.width,H=c.height;
+ ctx.clearRect(0,0,W,H);
+ const left=62,right=20,top=18,bottom=42,pw=W-left-right,ph=H-top-bottom;
+ const vals=[];for(let t=80;t<=300;t+=5) vals.push({t,q:calc(t,tc,mg,mw,eff).q});
+ const max=Math.max(10,...vals.map(v=>v.q))*1.12;
+ ctx.strokeStyle='#dce5e9';ctx.fillStyle='#5b7180';ctx.lineWidth=1;ctx.font='13px sans-serif';
+ for(let i=0;i<=4;i++){let y=top+ph-i*ph/4;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(W-right,y);ctx.stroke();ctx.fillText((max*i/4).toFixed(0),8,y+4);}
+ ctx.fillText('회수 열량 (kJ)',8,12);
+ ctx.beginPath();vals.forEach((v,i)=>{let x=left+(v.t-80)/220*pw,y=top+ph-v.q/max*ph;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.strokeStyle='#087f78';ctx.lineWidth=3;ctx.stroke();
+ const x=left+(current-80)/220*pw, y=top+ph-calc(current,tc,mg,mw,eff).q/max*ph;
+ ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fillStyle='#d65d3b';ctx.fill();
+ ctx.fillStyle='#5b7180';ctx.fillText('80',left-5,H-14);ctx.fillText('190',left+pw/2-10,H-14);ctx.fillText('300 ℃',W-right-35,H-14);
+}
+ids.forEach(id=>$(id).addEventListener('input',update));
+$('reset').addEventListener('click',()=>{['200','20','5','2','65'].forEach((v,i)=>$(ids[i]).value=v);update();});
+update();
+</script>
+</body>
+</html>
